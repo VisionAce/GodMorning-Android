@@ -21,7 +21,7 @@ fun DeveloperView(
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val settingsManager = remember { SettingsManager(context) }
-    val database = remember { AppDatabase.getDatabase(context) }
+    val dataManager = remember { DataManager(context) }
 
     // 讀取目前的本地版本
     val localVersion by settingsManager.localVersionFlow.collectAsState(initial = 0)
@@ -58,10 +58,7 @@ fun DeveloperView(
                 Button(
                     onClick = {
                         scope.launch {
-                            // 1. 清除資料庫
-                            database.readDataDao().deleteAllReadData()
-                            // 2. 重置版本號為 0
-                            settingsManager.saveLocalVersion(0)
+                            dataManager.resetCache()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),

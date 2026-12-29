@@ -6,7 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.UUID
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,26 +27,35 @@ import kotlinx.coroutines.launch
 @Composable
 fun ArticleView(
     read: ReadData_v2,
-    currentThemeColor: Color, // 🌟 升級：直接接收外部固定好的主題色，完美去閃爍！
-    fontSize: Double,         // 🌟 新增：接收字級設定，往下傳遞給內文
-    lineSpacing: Double       // 🌟 新增：接收行距設定，往下傳遞給內文
+    currentThemeColor: Color,
+    fontSize: Double,
+    lineSpacing: Double,
+    initialSection: String = "綱要",
+    onBack: (() -> Unit)? = null,
+    viewModel: ReadViewModel = viewModel()
 ) {
-    // 🌟 刪除原本內部的 settingsManager、themeColorHex 與變數解析，改由外部徹底掌控單一水源
+    val reads by viewModel.allReads.collectAsState()
+    val notes by viewModel.notes.collectAsState()
+    val highlights by viewModel.highlights.collectAsState()
+    val identity = remember(read, reads) { read.readingIdentity(reads.orEmpty()) }
 
-    val days = remember(read) {
-        val list = mutableListOf("綱要")
-        list.addAll(read.day_messages.map { it.day })
-        list
-    }
+    val days = remember(read) { listOf("綱要") + read.day_messages.map { it.day }.distinct() }
+    var selectedDay by rememberSaveable(read.id, initialSection) { mutableStateOf(initialSection) }
+    val currentDayPicker = selectedDay.takeIf { it in days } ?: "綱要"
+    val selectedDayIndex = days.indexOf(currentDayPicker)
 
-    var selectedDayIndex by remember { mutableIntStateOf(0) }
-    val currentDayPicker = days.getOrNull(selectedDayIndex) ?: "綱要"
+    var showNotes by rememberSaveable(read.id) { mutableStateOf(false) }
+    var editing by rememberSaveable(read.id) { mutableStateOf(false) }
+    var noteID by rememberSaveable(read.id) { mutableStateOf<String?>(null) }
+    var excerpt by rememberSaveable(read.id) { mutableStateOf<String?>(null) }
+    val sectionNotes = notes.filter { it.messageID in identity.ids && it.section == currentDayPicker }
+    val sectionHighlights = highlights.filter { it.messageID in identity.ids && it.section == currentDayPicker }
 
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
 
     // 當切換標籤時，自動回到文章頂部
-    LaunchedEffect(selectedDayIndex) {
+    LaunchedEffect(currentDayPicker) {
         scrollState.scrollTo(0)
     }
 
@@ -92,6 +105,23 @@ fun ArticleView(
                 }
             }
 
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (onBack != null) {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
+                }
+                TextButton(onClick = { showNotes = true }) {
+                    Text("筆記（${sectionNotes.size}）", color = currentThemeColor)
+                }
+            }
+
             // 天數切換器 (晶片樣式)
             Column(
                 modifier = Modifier
@@ -101,7 +131,7 @@ fun ArticleView(
                 // 「綱要」晶片
                 FilterChip(
                     selected = selectedDayIndex == 0,
-                    onClick = { selectedDayIndex = 0 },
+                    onClick = { selectedDay = "綱要" },
                     label = {
                         Text("綱要", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
                     },
@@ -126,7 +156,7 @@ fun ArticleView(
                         val actualIndex = index + 1
                         FilterChip(
                             selected = selectedDayIndex == actualIndex,
-                            onClick = { selectedDayIndex = actualIndex },
+                            onClick = { selectedDay = day },
                             label = {
                                 val shortDay = day.replace("週", "")
                                 Text(
@@ -159,9 +189,28 @@ fun ArticleView(
                 dayPicker = currentDayPicker,
                 modifier = Modifier.weight(1f),
                 scrollState = scrollState,
-                currentThemeColor = currentThemeColor,
+                highlights = sectionHighlights,
                 fontSize = fontSize,
-                lineSpacing = lineSpacing
+                lineSpacing = lineSpacing,
+                onAddNote = {
+                    noteID = null
+                    excerpt = it
+                    editing = true
+                },
+                onToggleHighlight = { paragraph, start, end, overlapping ->
+                    if (overlapping.isNotEmpty()) {
+                        viewModel.deleteHighlights(overlapping)
+                    } else {
+                        viewModel.saveHighlight(
+                            ReadingHighlight(
+                                UUID.randomUUID().toString(), identity.messageID, read.id,
+                                currentDayPicker, paragraph.page, paragraph.pageIndex, paragraph.paragraphIndex,
+                                paragraph.text, paragraph.text.substring(start, end), start, end - start,
+                                System.currentTimeMillis()
+                            )
+                        )
+                    }
+                }
             )
         }
 
@@ -192,5 +241,45 @@ fun ArticleView(
                 )
             }
         }
+    }
+
+    if (showNotes && !editing) {
+        ModalBottomSheet(onDismissRequest = { showNotes = false }) {
+            Text(currentDayPicker + "筆記", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.titleLarge)
+            TextButton(onClick = {
+                noteID = null
+                excerpt = null
+                editing = true
+            }) { Text("新增筆記") }
+            ReadingNotesView(
+                notes = sectionNotes,
+                onEdit = {
+                    noteID = it.id
+                    excerpt = it.excerpt
+                    editing = true
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp)
+            )
+        }
+    }
+
+    if (editing) {
+        val note = sectionNotes.firstOrNull { it.id == noteID }
+        NoteEditor(
+            note = note,
+            excerpt = excerpt,
+            heading = noteHeading(read.section_number, read.section_name),
+            section = currentDayPicker,
+            onDismiss = { editing = false },
+            onSave = { text ->
+                if (noteID == null) {
+                    viewModel.saveNote(read.newNote(identity, currentDayPicker, text, excerpt))
+                } else if (note != null) {
+                    viewModel.saveNote(note.copy(text = text, modifiedAt = System.currentTimeMillis()))
+                }
+                editing = false
+            },
+            onDelete = note?.let { { viewModel.deleteNote(it.id); editing = false } }
+        )
     }
 }

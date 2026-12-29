@@ -57,5 +57,7 @@ data class ReadData_v2(
     val type: String,
     // 這裡我們直接存 List，但稍後要透過 Converter 告訴 Room 怎麼存
     val day_messages: List<DayMessage>,
-    val outline: List<ContextString>
+    val outline: List<ContextString>,
+    val readingWeek: String? = null,
+    val noteMessageID: String? = null
 )

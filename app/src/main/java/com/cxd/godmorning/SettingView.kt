@@ -1,5 +1,6 @@
 package com.cxd.godmorning
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,8 @@ fun SettingView(
     var showAboutView by remember { mutableStateOf(false) }
     var showDeveloperMenu by remember { mutableStateOf(false) }
 
+    BackHandler(enabled = showAboutView) { showAboutView = false }
+
     // --- 導覽邏輯 ---
     if (showAboutView) {
         // 🌟 修正：將 currentThemeColor 傳遞下去給 AboutView，確保內部顏色完美去閃爍
@@ -69,6 +72,11 @@ fun SettingView(
                     .padding(horizontal = 16.dp)
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
+
+                ReadingBackupView(titleColor = currentThemeColor)
+                Spacer(Modifier.height(16.dp))
+                ReadingCloudSyncView(titleColor = currentThemeColor)
+                Spacer(modifier = Modifier.height(16.dp))
 
                 // --- Section: 顏色 ---
                 Text("顏色", style = MaterialTheme.typography.titleSmall, color = currentThemeColor)

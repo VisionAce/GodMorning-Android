@@ -35,6 +35,7 @@ class SettingsManager(private val context: Context) {
     // 定義 DataStore 的所有 Key (對應 iOS 的 UserDefaultsDataKeys 與 ColorThemeKey)
     companion object {
         val LOCAL_VERSION = intPreferencesKey("localVersion")
+        private val CATALOG_VERSION = intPreferencesKey("catalogVersion")
         val FONT_SIZE = doublePreferencesKey("fontSize")
         val LINE_SPACING_SIZE = doublePreferencesKey("lineSpacingSize")
         val TOGGLE_DARK_MODE = booleanPreferencesKey("toggleDarkMode")
@@ -46,6 +47,7 @@ class SettingsManager(private val context: Context) {
 
     // --- 1. 讀取設定 (轉化為自動監聽的 Flow) ---
     // 提供 iOS 版本的初始預設值
+    internal val syncedCatalogVersion = context.dataStore.data.map { it[CATALOG_VERSION] }
     val localVersionFlow: Flow<Int> = context.dataStore.data.map { it[LOCAL_VERSION] ?: 0 }
     val fontSizeFlow: Flow<Double> = context.dataStore.data.map { it[FONT_SIZE] ?: 18.0 }
     val lineSpacingSizeFlow: Flow<Double> = context.dataStore.data.map { it[LINE_SPACING_SIZE] ?: 8.0 }
@@ -56,8 +58,18 @@ class SettingsManager(private val context: Context) {
     val colorKeyFlow: Flow<String> = context.dataStore.data.map { it[COLOR_KEY] ?: "#8B5A2B" }
 
     // --- 2. 寫入設定 (Suspend 函式，需在協程中呼叫) ---
-    suspend fun saveLocalVersion(version: Int) {
-        context.dataStore.edit { it[LOCAL_VERSION] = version }
+    internal suspend fun saveSyncedCatalogVersion(version: Int) {
+        context.dataStore.edit {
+            it[LOCAL_VERSION] = version
+            it[CATALOG_VERSION] = version
+        }
+    }
+
+    internal suspend fun clearSyncedCatalogVersion() {
+        context.dataStore.edit {
+            it.remove(LOCAL_VERSION)
+            it.remove(CATALOG_VERSION)
+        }
     }
 
     suspend fun saveFontSize(size: Double) {

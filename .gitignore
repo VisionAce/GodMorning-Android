@@ -1,20 +1,36 @@
+# Gradle、Kotlin 與 Android 建置
+.gradle/
+.kotlin/
+build/
+.externalNativeBuild/
+.cxx/
+captures/
+
+# Android Studio 本機狀態
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
+/.idea/caches/
+/.idea/libraries/
+/.idea/shelf/
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
-.DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
+/.idea/appInsightsSettings.xml
+/.idea/deploymentTargetSelector.xml
+
+# 安裝包與發佈產物
+/app/release/
+*.apk
+*.aab
+
+# 本機設定、服務設定與簽署金鑰
 local.properties
-# 🌟 開發者自訂機密檔案防護罩
+key.properties
+keystore.properties
 *.jks
 *.keystore
 google-services.json
-local.properties
+
+# 作業系統檔案
+.DS_Store
+Thumbs.db
