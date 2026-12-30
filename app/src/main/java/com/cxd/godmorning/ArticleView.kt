@@ -1,6 +1,8 @@
 package com.cxd.godmorning
 
 import androidx.compose.animation.*
+import android.content.Context
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,10 +19,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -32,8 +36,10 @@ fun ArticleView(
     lineSpacing: Double,
     initialSection: String = "綱要",
     onBack: (() -> Unit)? = null,
-    viewModel: ReadViewModel = viewModel()
+    viewModel: ReadViewModel = viewModel(),
+    weekSelector: (@Composable () -> Unit)? = null
 ) {
+    val accentText = currentThemeColor.forTextOn(MaterialTheme.colorScheme.background)
     val reads by viewModel.allReads.collectAsState()
     val notes by viewModel.notes.collectAsState()
     val highlights by viewModel.highlights.collectAsState()
@@ -42,7 +48,6 @@ fun ArticleView(
     val days = remember(read) { listOf("綱要") + read.day_messages.map { it.day }.distinct() }
     var selectedDay by rememberSaveable(read.id, initialSection) { mutableStateOf(initialSection) }
     val currentDayPicker = selectedDay.takeIf { it in days } ?: "綱要"
-    val selectedDayIndex = days.indexOf(currentDayPicker)
 
     var showNotes by rememberSaveable(read.id) { mutableStateOf(false) }
     var editing by rememberSaveable(read.id) { mutableStateOf(false) }
@@ -51,129 +56,80 @@ fun ArticleView(
     val sectionNotes = notes.filter { it.messageID in identity.ids && it.section == currentDayPicker }
     val sectionHighlights = highlights.filter { it.messageID in identity.ids && it.section == currentDayPicker }
 
-    val scrollState = rememberScrollState()
+    val context = LocalContext.current.applicationContext
+    val positions = remember(context) {
+        context.getSharedPreferences("reading_positions", Context.MODE_PRIVATE)
+    }
+    val positionKey = "${read.id.length}:${read.id}:$currentDayPicker"
+    val scrollState = remember(positionKey) { ScrollState(positions.getInt(positionKey, 0)) }
     val coroutineScope = rememberCoroutineScope()
 
-    // 當切換標籤時，自動回到文章頂部
-    LaunchedEffect(currentDayPicker) {
-        scrollState.scrollTo(0)
+    LaunchedEffect(scrollState) {
+        snapshotFlow { if (scrollState.isScrollInProgress) null else scrollState.value }
+            .collect { position ->
+                if (position != null) positions.edit().putInt(positionKey, position).apply()
+            }
+    }
+    DisposableEffect(scrollState) {
+        onDispose { positions.edit().putInt(positionKey, scrollState.value).apply() }
     }
 
-    val isHeaderVisible by remember {
-        derivedStateOf { scrollState.value < 50 }
-    }
-    val showScrollToTopButton by remember {
-        derivedStateOf { scrollState.value > 0 }
+    val showScrollToTopButton by remember(scrollState) {
+        derivedStateOf { scrollState.value > 0 && scrollState.lastScrolledBackward }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
 
-            // 標題卡片
-            AnimatedVisibility(
-                visible = isHeaderVisible,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    // 🌟 修正：使用固定的 surfaceVariant 背景，移除透明度抖動隱患
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = read.training_topic,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Text(
-                            text = read.section_name,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = currentThemeColor, // 標題套用主題色
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
-                    }
-                }
-            }
-
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (onBack != null) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
                     }
-                } else {
-                    Spacer(Modifier.width(1.dp))
+                }
+                Box(Modifier.weight(1f)) {
+                    if (weekSelector != null) {
+                        weekSelector()
+                    } else {
+                        Text(
+                            text = read.section_number,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = accentText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 TextButton(onClick = { showNotes = true }) {
-                    Text("筆記（${sectionNotes.size}）", color = currentThemeColor)
+                    Text("筆記（${sectionNotes.size}）", color = accentText)
                 }
             }
 
-            // 天數切換器 (晶片樣式)
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .padding(top = 4.dp, bottom = 4.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // 「綱要」晶片
-                FilterChip(
-                    selected = selectedDayIndex == 0,
-                    onClick = { selectedDay = "綱要" },
-                    label = {
-                        Text("綱要", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-                    },
-                    // 設定選中時的背景與文字顏色
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = currentThemeColor,
-                        selectedLabelColor = Color.White
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(4.dp))
-
-                val weekDays = days.drop(1)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    weekDays.forEachIndexed { index, day ->
-                        val actualIndex = index + 1
-                        FilterChip(
-                            selected = selectedDayIndex == actualIndex,
-                            onClick = { selectedDay = day },
-                            label = {
-                                val shortDay = day.replace("週", "")
-                                Text(
-                                    text = shortDay,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    textAlign = TextAlign.Center,
-                                    fontSize = 14.sp
-                                )
-                            },
-                            // 同步主題色到週一至週六晶片
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = currentThemeColor,
-                                selectedLabelColor = Color.White
-                            ),
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                days.forEach { day ->
+                    FilterChip(
+                        selected = day == currentDayPicker,
+                        onClick = { selectedDay = day },
+                        label = { Text(day.removePrefix("週"), maxLines = 1) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = currentThemeColor,
+                            selectedLabelColor = Color.White.forTextOn(currentThemeColor)
+                        ),
+                        modifier = Modifier.widthIn(min = 48.dp).semantics { contentDescription = day }
+                    )
                 }
             }
 
@@ -192,6 +148,7 @@ fun ArticleView(
                 highlights = sectionHighlights,
                 fontSize = fontSize,
                 lineSpacing = lineSpacing,
+                header = { ArticleTitle(read, currentThemeColor) },
                 onAddNote = {
                     noteID = null
                     excerpt = it
@@ -232,7 +189,7 @@ fun ArticleView(
                 shape = CircleShape,
                 // FAB 背景色套用主題色
                 containerColor = currentThemeColor,
-                contentColor = Color.White,
+                contentColor = Color.White.forTextOn(currentThemeColor),
                 modifier = Modifier.size(48.dp)
             ) {
                 Icon(
@@ -281,5 +238,37 @@ fun ArticleView(
             },
             onDelete = note?.let { { viewModel.deleteNote(it.id); editing = false } }
         )
+    }
+}
+
+@Composable
+private fun ArticleTitle(
+    read: ReadData_v2,
+    currentThemeColor: Color
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = read.training_topic,
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = read.section_name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = currentThemeColor.forTextOn(MaterialTheme.colorScheme.surfaceVariant),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(vertical = 4.dp)
+            )
+        }
     }
 }

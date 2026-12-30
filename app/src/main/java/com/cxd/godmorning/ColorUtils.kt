@@ -1,6 +1,8 @@
 package com.cxd.godmorning
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 
 object ColorUtils {
     /**
@@ -15,4 +17,16 @@ object ColorUtils {
             Color(0xFF8B5A2B)
         }
     }
+}
+internal fun Color.forTextOn(background: Color): Color {
+    val backgroundLuminance = background.luminance()
+    val fallback = if (backgroundLuminance > 0.179f) Color.Black else Color.White
+    for (step in 0..10) {
+        val candidate = lerp(this, fallback, step / 10f)
+        val luminance = candidate.luminance()
+        val contrast = (maxOf(luminance, backgroundLuminance) + 0.05f) /
+            (minOf(luminance, backgroundLuminance) + 0.05f)
+        if (contrast >= 4.5f) return candidate
+    }
+    return fallback
 }

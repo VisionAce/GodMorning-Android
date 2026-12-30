@@ -115,6 +115,7 @@ internal fun ReadingCloudSyncView(titleColor: Color) {
         Text("Google Drive 備份與同步", style = MaterialTheme.typography.titleSmall, color = titleColor)
         Text("授權後，筆記和畫重點會自動同步到 Google Drive 的 App 專用空間。換機時請授權同一個 Google 帳號。")
         if (settings.owner == null) {
+            Text("尚未連結", style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(enabled = controlsEnabled, onClick = ::authorize) { Text("連結 Google Drive") }
         } else {
             settings.email?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
@@ -128,17 +129,20 @@ internal fun ReadingCloudSyncView(titleColor: Color) {
             )
             if (settings.enabled) {
                 Text(runningPhase ?: settings.status ?: "等待網路連線與同步")
-                settings.lastSync?.let { time ->
-                    val format = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm").withZone(ZoneId.of("Asia/Taipei"))
-                    Text("上次同步 ${format.format(Instant.ofEpochMilli(time))}", style = MaterialTheme.typography.bodySmall)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(enabled = controlsEnabled, onClick = {
                         perform { ReadingCloudSync.syncNow(context) }
                     }) { Text("立即同步") }
                     TextButton(enabled = controlsEnabled, onClick = ::authorize) { Text("重新授權") }
                 }
+            } else {
+                Text("自動同步已關閉", style = MaterialTheme.typography.bodyMedium)
             }
+            val lastSync = settings.lastSync?.let { time ->
+                val format = DateTimeFormatter.ofPattern("yyyy年M月d日 HH:mm").withZone(ZoneId.systemDefault())
+                format.format(Instant.ofEpochMilli(time))
+            } ?: "尚未完成"
+            Text("上次同步：$lastSync", style = MaterialTheme.typography.bodySmall)
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

@@ -5,11 +5,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,17 +34,40 @@ fun PastMessageView(
     onYearChange: (String) -> Unit,
     onOpen: (ReadData_v2) -> Unit
 ) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val listState = rememberLazyListState()
     val topics = remember(reads) { listOf("全部") + reads.map { it.training_name }.distinct() }
     val years = remember(reads) { listOf("全部") + reads.map { it.training_year }.distinct() }
 
-    val displayData = remember(trainNamePicker, yearPicker, reads) {
+    val displayData = remember(trainNamePicker, yearPicker, query, reads) {
         reads.filter {
             (trainNamePicker == "全部" || it.training_name == trainNamePicker) &&
-                    (yearPicker == "全部" || it.training_year == yearPicker)
+                    (yearPicker == "全部" || it.training_year == yearPicker) &&
+                    (query.isBlank() || it.section_name.contains(query.trim(), ignoreCase = true) ||
+                        it.training_topic.contains(query.trim(), ignoreCase = true))
         }.groupBy { it.training_topic }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = {
+                query = it
+                listState.requestScrollToItem(0)
+            },
+            label = { Text("搜尋篇名或主題") },
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = {
+                        query = ""
+                        listState.requestScrollToItem(0)
+                    }) { Icon(Icons.Default.Close, contentDescription = "清除搜尋") }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -50,19 +77,33 @@ fun PastMessageView(
         ) {
             // 🌟 修正：將篩選變更回呼串接到外部的狀態修改器
             Box(modifier = Modifier.weight(1.5f)) {
-                FilterDropdown(label = "類別", options = topics, selected = trainNamePicker) { onTrainNameChange(it) }
+                FilterDropdown(label = "類別", options = topics, selected = trainNamePicker) {
+                    onTrainNameChange(it)
+                    listState.requestScrollToItem(0)
+                }
             }
             Box(modifier = Modifier.weight(1f)) {
-                FilterDropdown(label = "年份", options = years, selected = yearPicker) { onYearChange(it) }
+                FilterDropdown(label = "年份", options = years, selected = yearPicker) {
+                    onYearChange(it)
+                    listState.requestScrollToItem(0)
+                }
             }
         }
 
         if (displayData.isEmpty()) {
-            Text("沒有符合條件的訊息", Modifier.padding(16.dp))
+            Column(Modifier.padding(16.dp)) {
+                Text("沒有符合條件的訊息")
+                TextButton(onClick = {
+                    query = ""
+                    onTrainNameChange("全部")
+                    onYearChange("全部")
+                    listState.requestScrollToItem(0)
+                }) { Text("清除搜尋與篩選") }
+            }
         }
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(modifier = Modifier.fillMaxSize(), state = listState) {
             displayData.forEach { (topic, items) ->
-                item {
+                item(key = "topic:$topic") {
                     Text(
                         text = topic,
                         modifier = Modifier
@@ -71,10 +112,10 @@ fun PastMessageView(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = currentThemeColor
+                        color = currentThemeColor.forTextOn(MaterialTheme.colorScheme.surfaceVariant)
                     )
                 }
-                items(items) { read ->
+                items(items, key = { it.id }) { read ->
                     PastReadItem(
                         read = read,
                         themeColor = currentThemeColor,
@@ -147,16 +188,20 @@ fun PastReadItem(read: ReadData_v2, themeColor: Color, onClick: () -> Unit) {
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PastTag(text = read.training_name, backgroundColor = themeColor)
+                PastTag(
+                    text = read.training_name,
+                    backgroundColor = themeColor,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
                 PastTag(text = read.training_year, backgroundColor = themeColor)
             }
             Spacer(modifier = Modifier.height(8.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.Top) {
                 Text(text = read.section_number, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = read.section_name,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -166,19 +211,23 @@ fun PastReadItem(read: ReadData_v2, themeColor: Color, onClick: () -> Unit) {
 }
 
 @Composable
-fun PastTag(text: String, backgroundColor: Color) {
+fun PastTag(text: String, backgroundColor: Color, modifier: Modifier = Modifier) {
     Surface(
         color = backgroundColor,
         shape = CircleShape,
-        modifier = Modifier.height(22.dp)
+        modifier = modifier.heightIn(min = 22.dp)
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp)) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
             Text(
                 text = text,
                 fontSize = 10.sp,
-                color = Color.White,
+                color = Color.White.forTextOn(backgroundColor),
                 textAlign = TextAlign.Center,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

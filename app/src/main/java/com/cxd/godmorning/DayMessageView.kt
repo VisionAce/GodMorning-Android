@@ -37,7 +37,8 @@ internal fun DayMessageView(
     fontSize: Double,
     lineSpacing: Double,
     onAddNote: (String) -> Unit,
-    onToggleHighlight: (ReadingParagraph, Int, Int, List<String>) -> Unit
+    onToggleHighlight: (ReadingParagraph, Int, Int, List<String>) -> Unit,
+    header: (@Composable () -> Unit)? = null
 ) {
     val context = LocalContext.current
     val settings = remember(context) { SettingsManager(context) }
@@ -66,6 +67,7 @@ internal fun DayMessageView(
             .verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(paragraphSpacing)
     ) {
+        header?.invoke()
         if (paragraphs.isEmpty()) Text("這個段落目前沒有內容。")
         paragraphs.forEach { paragraph ->
             key(paragraph.pageIndex, paragraph.paragraphIndex) {

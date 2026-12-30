@@ -63,9 +63,9 @@ internal fun ReadingBackupView(titleColor: Color) {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("備份與還原", style = MaterialTheme.typography.titleSmall, color = titleColor)
+        Text("檔案備份與還原", style = MaterialTheme.typography.titleSmall, color = titleColor)
         Text("可匯入或匯出App的筆記與畫重點的檔案。還原時會保留較新的資料。")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(enabled = !busy, onClick = { export.launch("ReadFreshAnnotations.json") }) { Text("匯出備份") }
             OutlinedButton(enabled = !busy, onClick = { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) {
                 Text("還原備份")

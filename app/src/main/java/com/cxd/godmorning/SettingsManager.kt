@@ -42,6 +42,7 @@ class SettingsManager(private val context: Context) {
         val ACTIVATE_DARK_MODE = booleanPreferencesKey("activateDarkMode")
 
         // 🌟 建議：顏色儲存為 Hex String (例如 "#A52A2A")，方便 Theme 套用
+        private val READING_PALETTE = stringPreferencesKey("readingPalette")
         val COLOR_KEY = stringPreferencesKey("COLOR_KEY")
     }
 
@@ -54,8 +55,15 @@ class SettingsManager(private val context: Context) {
     val toggleDarkModeFlow: Flow<Boolean> = context.dataStore.data.map { it[TOGGLE_DARK_MODE] ?: false }
     val activateDarkModeFlow: Flow<Boolean> = context.dataStore.data.map { it[ACTIVATE_DARK_MODE] ?: false }
 
-    // 預設顏色設為棕色 Hex #A52A2A (對應 SwiftUI 的 Color.brown)
-    val colorKeyFlow: Flow<String> = context.dataStore.data.map { it[COLOR_KEY] ?: "#8B5A2B" }
+    val readingAppearance: Flow<ReadingAppearance> = context.dataStore.data.map { preferences ->
+        val paletteName = preferences[READING_PALETTE]
+        val palette = ReadingPalette.entries.firstOrNull { it.name == paletteName }
+            ?: ReadingPalette.Morning
+        val customAccent = preferences[COLOR_KEY]?.takeUnless {
+            paletteName == null && it.equals("#8B5A2B", ignoreCase = true)
+        }
+        ReadingAppearance(palette, preferences[ACTIVATE_DARK_MODE] ?: false, customAccent)
+    }
 
     // --- 2. 寫入設定 (Suspend 函式，需在協程中呼叫) ---
     internal suspend fun saveSyncedCatalogVersion(version: Int) {
@@ -88,7 +96,18 @@ class SettingsManager(private val context: Context) {
         context.dataStore.edit { it[ACTIVATE_DARK_MODE] = activate }
     }
 
+    suspend fun saveReadingPalette(palette: ReadingPalette) {
+        context.dataStore.edit { preferences ->
+            preferences[READING_PALETTE] = palette.name
+            preferences[ACTIVATE_DARK_MODE] = palette.startsDark
+            preferences.remove(COLOR_KEY)
+        }
+    }
+
     suspend fun saveColorKey(colorHex: String) {
-        context.dataStore.edit { it[COLOR_KEY] = colorHex }
+        context.dataStore.edit {
+            if (it[READING_PALETTE] == null) it[READING_PALETTE] = ReadingPalette.Morning.name
+            it[COLOR_KEY] = colorHex
+        }
     }
 }

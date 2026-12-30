@@ -91,6 +91,7 @@ internal fun ReadingNotesLibrary(
     notes: List<ReadingNote>,
     reads: List<ReadData_v2>,
     now: Instant,
+    onReadThisWeek: () -> Unit,
     onEdit: (ReadingNote) -> Unit,
     onOpen: (ReadingNote) -> Unit
 ) {
@@ -189,7 +190,14 @@ internal fun ReadingNotesLibrary(
             }
         }
         when {
-            notes.isEmpty() -> Text("還沒有筆記", Modifier.padding(16.dp))
+            notes.isEmpty() -> Column(
+                Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("還沒有筆記", style = MaterialTheme.typography.titleMedium)
+                Text("閱讀時長按正文並選取文字，即可新增筆記或畫重點。")
+                Button(onClick = onReadThisWeek) { Text("前往本週閱讀") }
+            }
             selected != null -> ReadingNotesView(
                 notes = selected,
                 onEdit = onEdit,

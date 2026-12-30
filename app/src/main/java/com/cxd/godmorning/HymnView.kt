@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +68,7 @@ internal fun HymnView(
     var term by rememberSaveable { mutableStateOf("") }
     var group by rememberSaveable { mutableStateOf<Int?>(null) }
     var subgroup by rememberSaveable { mutableStateOf<Int?>(null) }
+    val browsingState = rememberSaveableStateHolder()
 
     fun open(book: HymnCatalog, hymn: String) {
         selectedBook = book
@@ -143,35 +147,43 @@ internal fun HymnView(
             }
         }
         HorizontalDivider()
-        when (mode) {
-            HymnMode.Number -> HymnNumberInput(
-                catalog = catalog,
-                number = number,
-                accent = accent,
-                controlColor = controlColor,
-                displayColor = if (dark) colors.surface else Color(0xFFF2F2F7),
-                keyColor = if (dark) Color(0xFF64B5FF) else Color(0xFF006DCC),
-                isRequesting = request != null,
-                onNumber = {
-                    number = it
-                    requestedNumber = null
-                },
-                onSubmit = {
-                    val normalized = catalog.normalizeDialNumber(number)
-                    if (normalized == null) {
-                        dialAlert = "${catalog.label}沒有第 ${number} 首。"
-                    } else {
-                        requestedNumber = normalized
+        val browsingKey = when (mode) {
+            HymnMode.Number -> "dial"
+            HymnMode.Directory -> "directory:${catalog.name}:$group:$subgroup"
+            HymnMode.Search -> "search"
+        }
+        browsingState.SaveableStateProvider(browsingKey) {
+            when (mode) {
+                HymnMode.Number -> HymnNumberInput(
+                    catalog = catalog,
+                    number = number,
+                    accent = accent,
+                    controlColor = controlColor,
+                    displayColor = if (dark) colors.surface else Color(0xFFF2F2F7),
+                    keyColor = if (dark) Color(0xFF64B5FF) else Color(0xFF006DCC),
+                    isRequesting = request != null,
+                    onNumber = {
+                        number = it
+                        requestedNumber = null
+                    },
+                    onSearch = { mode = HymnMode.Search },
+                    onSubmit = {
+                        val normalized = catalog.normalizeDialNumber(number)
+                        if (normalized == null) {
+                            dialAlert = "${catalog.label}沒有第 ${number} 首。"
+                        } else {
+                            requestedNumber = normalized
+                        }
                     }
-                }
-            )
-            HymnMode.Directory -> HymnDirectoryView(
-                repository, catalog, group, subgroup, { group = it }, { subgroup = it }, ::open
-            )
-            HymnMode.Search -> HymnSearch(
-                repository, term, searchCatalog,
-                onTerm = { term = it }, onCatalog = { searchCatalog = it }, onOpen = ::open
-            )
+                )
+                HymnMode.Directory -> HymnDirectoryView(
+                    repository, catalog, group, subgroup, { group = it }, { subgroup = it }, ::open
+                )
+                HymnMode.Search -> HymnSearch(
+                    repository, term, searchCatalog,
+                    onTerm = { term = it }, onCatalog = { searchCatalog = it }, onOpen = ::open
+                )
+            }
         }
     }
 
@@ -227,6 +239,7 @@ private fun HymnNumberInput(
     keyColor: Color,
     isRequesting: Boolean,
     onNumber: (String) -> Unit,
+    onSearch: () -> Unit,
     onSubmit: () -> Unit
 ) {
     Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
@@ -239,6 +252,7 @@ private fun HymnNumberInput(
                 Icon(Icons.AutoMirrored.Filled.LibraryBooks, contentDescription = null, Modifier.size(18.dp), tint = secondary)
                 Text(catalog.label, color = secondary, style = MaterialTheme.typography.bodyMedium)
             }
+            TextButton(onClick = onSearch) { Text("用歌名或歌詞搜尋") }
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp)
                     .clip(RoundedCornerShape(10.dp)).background(displayColor)
@@ -410,17 +424,24 @@ private fun HymnSearch(
     onCatalog: (HymnCatalog?) -> Unit,
     onOpen: (HymnCatalog, String) -> Unit
 ) {
+    val listState = rememberLazyListState()
     val results by hymnQuery(term.trim() to catalog) {
         delay(250)
         if (term.isBlank()) emptyList() else repository.search(term.trim(), catalog)
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            value = term, onValueChange = onTerm, label = { Text("歌名、歌詞或副歌") },
+            value = term,
+            onValueChange = {
+                onTerm(it)
+                listState.requestScrollToItem(0)
+            },
+            label = { Text("歌名、歌詞或副歌") },
             singleLine = true, modifier = Modifier.fillMaxWidth()
         )
         FilterDropdown("詩歌本", listOf("全部") + HymnCatalog.entries.map { it.label }, catalog?.label ?: "全部") { label ->
             onCatalog(HymnCatalog.entries.firstOrNull { it.label == label })
+            listState.requestScrollToItem(0)
         }
     }
     val matches = results?.getOrNull()
@@ -429,13 +450,17 @@ private fun HymnSearch(
         results == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
         matches == null -> Text("無法搜尋詩歌。", Modifier.padding(16.dp))
         matches.isEmpty() -> Text("沒有符合的詩歌。", Modifier.padding(16.dp))
-        else -> HymnResults(matches, onOpen)
+        else -> HymnResults(matches, onOpen, listState)
     }
 }
 
 @Composable
-private fun HymnResults(results: List<HymnSummary>, onOpen: (HymnCatalog, String) -> Unit) {
-    LazyColumn {
+private fun HymnResults(
+    results: List<HymnSummary>,
+    onOpen: (HymnCatalog, String) -> Unit,
+    listState: LazyListState = rememberLazyListState()
+) {
+    LazyColumn(state = listState) {
         items(results, key = { it.key }) { hymn ->
             ListItem(
                 headlineContent = { Text("${hymn.number} · ${hymn.title}") },

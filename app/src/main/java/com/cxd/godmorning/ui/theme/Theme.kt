@@ -5,6 +5,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import com.cxd.godmorning.ReadingPalette
+import com.cxd.godmorning.forTextOn
 
 // --- 🌟 複寫深色模式 Scheme ---
 private val DarkColorScheme = darkColorScheme(
@@ -33,20 +38,42 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun FirebaseGetDataTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // 🌟 核心修正：將預設值改為 false！
-    // 阻斷 Android 12+ Material You 抽取桌布顏色的干擾，完全由我們自定義的顏色盤控制
-    dynamicColor: Boolean = false,
+    palette: ReadingPalette = ReadingPalette.Morning,
+    accent: Color = palette.accent(darkTheme),
     content: @Composable () -> Unit
 ) {
-    // 由於 dynamicColor 預設改為 false，這裡會直接走我們設定的乾淨 ColorScheme
-    val colorScheme = when {
-        // 如果外層強行傳入 true，才走系統動態色 (這裡保留相容性，但我們MainActivity沒傳，所以不會走這)
-        dynamicColor && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S -> {
-            val context = androidx.compose.ui.platform.LocalContext.current
-            if (darkTheme) androidx.compose.material3.dynamicDarkColorScheme(context) else androidx.compose.material3.dynamicLightColorScheme(context)
+    val colorScheme = remember(darkTheme, palette, accent) {
+        val base = if (darkTheme) DarkColorScheme else LightColorScheme
+        val background = palette.background(darkTheme)
+        val ink = if (palette == ReadingPalette.HighContrast) {
+            if (darkTheme) Color.White else Color(0xFF121212)
+        } else {
+            base.onBackground
         }
-        darkTheme -> DarkColorScheme
-        else -> LightColorScheme
+        val surface = if (palette == ReadingPalette.Morning) base.surface else {
+            lerp(background, Color.White, if (darkTheme) 0.055f else 0.4f)
+        }
+        val panel = if (palette == ReadingPalette.Morning) base.surfaceVariant else {
+            lerp(background, accent, if (darkTheme) 0.12f else 0.09f)
+        }
+        val primary = accent.forTextOn(surface)
+        base.copy(
+            background = background,
+            surface = surface,
+            surfaceVariant = panel,
+            surfaceContainerLowest = background,
+            surfaceContainerLow = surface,
+            surfaceContainer = lerp(surface, panel, 0.33f),
+            surfaceContainerHigh = lerp(surface, panel, 0.66f),
+            surfaceContainerHighest = panel,
+            onBackground = ink,
+            onSurface = ink,
+            onSurfaceVariant = ink,
+            primary = primary,
+            onPrimary = Color.White.forTextOn(primary),
+            primaryContainer = panel,
+            onPrimaryContainer = ink
+        )
     }
 
     MaterialTheme(

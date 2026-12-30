@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.cxd.godmorning.ui.theme.FirebaseGetDataTheme
 import kotlinx.coroutines.delay
@@ -42,21 +43,23 @@ class MainActivity : ComponentActivity() {
             val settingsManager = remember { SettingsManager(context) }
 
             var selectedTab by rememberSaveable { mutableStateOf(AppTab.ThisWeek) }
-            val activateDarkMode by settingsManager.activateDarkModeFlow.collectAsState(initial = false)
+            val appearance by settingsManager.readingAppearance.collectAsState(initial = ReadingAppearance())
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView)
+                    .isAppearanceLightStatusBars = !appearance.darkMode
+            }
             val fontSize by settingsManager.fontSizeFlow.collectAsState(initial = 18.0)
             val lineSpacing by settingsManager.lineSpacingSizeFlow.collectAsState(initial = 8.0)
 
-            val themeColorHex by settingsManager.colorKeyFlow.collectAsState(initial = "#8B5A2B")
-            val currentThemeColor = remember(themeColorHex) {
-                ColorUtils.parseHexColor(themeColorHex)
-            }
-
-            FirebaseGetDataTheme(darkTheme = activateDarkMode) {
+            FirebaseGetDataTheme(
+                darkTheme = appearance.darkMode,
+                palette = appearance.palette,
+                accent = appearance.accent
+            ) {
                 MainScreen(
                     selectedTab = selectedTab,
-                    currentThemeColor = currentThemeColor,
-                    themeColorHex = themeColorHex,
-                    activateDarkMode = activateDarkMode,
+                    currentThemeColor = appearance.accent,
+                    appearance = appearance,
                     settingsManager = settingsManager,
                     fontSize = fontSize,
                     lineSpacing = lineSpacing,
@@ -81,8 +84,7 @@ class MainActivity : ComponentActivity() {
 fun MainScreen(
     selectedTab: AppTab,
     currentThemeColor: Color,
-    themeColorHex: String,
-    activateDarkMode: Boolean,
+    appearance: ReadingAppearance,
     settingsManager: SettingsManager,
     fontSize: Double,
     lineSpacing: Double,
@@ -146,6 +148,7 @@ fun MainScreen(
                     containerColor = MaterialTheme.colorScheme.surface,
                     tonalElevation = 8.dp
                 ) {
+                    val accentText = currentThemeColor.forTextOn(MaterialTheme.colorScheme.surface)
                     AppTab.entries.forEach { tab ->
                         val isSelected = selectedTab == tab
                         NavigationBarItem(
@@ -158,22 +161,22 @@ fun MainScreen(
                             label = {
                                 Text(
                                     text = tab.title,
-                                    color = if (isSelected) currentThemeColor else Color.Gray
+                                    color = if (isSelected) accentText else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
                             icon = {
                                 Icon(
                                     imageVector = tab.icon,
                                     contentDescription = null,
-                                    tint = if (isSelected) currentThemeColor else Color.Gray
+                                    tint = if (isSelected) accentText else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
                                 indicatorColor = currentThemeColor.copy(alpha = 0.1f),
-                                selectedIconColor = currentThemeColor,
-                                selectedTextColor = currentThemeColor,
-                                unselectedIconColor = Color.Gray,
-                                unselectedTextColor = Color.Gray
+                                selectedIconColor = accentText,
+                                selectedTextColor = accentText,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         )
                     }
@@ -249,14 +252,14 @@ fun MainScreen(
                             notes = notes,
                             reads = reads,
                             now = now,
+                            onReadThisWeek = { onTabSelected(AppTab.ThisWeek) },
                             onEdit = { noteID = it.id },
                             onOpen = ::openNoteSource
                         )
                         AppTab.Setting -> SettingView(
                             reads = reads,
                             currentThemeColor = currentThemeColor,
-                            themeColorHex = themeColorHex,
-                            activateDarkMode = activateDarkMode,
+                            appearance = appearance,
                             settingsManager = settingsManager
                         )
                     }
